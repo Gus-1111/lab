@@ -1,0 +1,33 @@
+services:
+  boardgame-api:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: boardgame-api
+    environment:
+      APP_ENV: ${APP_ENV}
+      SERVICE_NAME: ${SERVICE_NAME}
+      APP_PORT: ${APP_PORT}
+      MAX_PLAYTIME_MIN: ${MAX_PLAYTIME_MIN}
+      API_TOKEN: ${API_TOKEN}
+    ports:
+      - "${HOST_PORT}:${APP_PORT}"
+    networks:
+      - game-net
+    restart: unless-stopped
+
+  game-night-checker:
+    build: ./checker
+    container_name: game-night-checker
+    environment:
+      # Обращение по имени сервиса, а не по localhost/IP
+      API_URL: http://boardgame-api:${APP_PORT}
+      PLAYERS: ${CHECK_PLAYERS}
+    depends_on:
+      - boardgame-api
+    networks:
+      - game-net
+
+networks:
+  game-net:
+    driver: bridge
