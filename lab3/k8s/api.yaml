@@ -1,0 +1,69 @@
+# Deployment заменяет ручные game-api-1 / game-api-2 из Compose:
+# число реплик задаётся одной строкой replicas, упавший Pod пересоздаётся сам.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: boardgames-api
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0       # при обновлении всегда остаётся рабочая реплика
+      maxSurge: 1
+  selector:
+    matchLabels: {app: boardgames-api}
+  template:
+    metadata:
+      labels: {app: boardgames-api}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: boardgames-api:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          env:
+            - name: INSTANCE_ID           # имя Pod вместо api-1 / api-2
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+          envFrom:
+            - configMapRef: {name: boardgames-config}
+            - secretRef: {name: boardgames-secret}
+          securityContext:
+            allowPrivilegeEscalation: false          # = no-new-privileges
+            readOnlyRootFilesystem: true             # = read_only: true
+            capabilities: {drop: [ALL]}              # = cap_drop: [ALL]
+          readinessProbe:                            # трафик только на готовые Pod
+            httpGet: {path: /health, port: 8000}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:                             # перезапуск зависшего процесса
+            httpGet: {path: /live, port: 8000}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+---
+# Service заменяет upstream в Nginx: стабильное имя и балансировка между Ready-подами
+apiVersion: v1
+kind: Service
+metadata:
+  name: boardgames-api-svc
+spec:
+  selector: {app: boardgames-api}
+  ports:
+    - port: 80
+      targetPort: 8000

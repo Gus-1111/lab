@@ -1,0 +1,30 @@
+# Несекретные параметры — аналог переменных из .env без паролей
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: boardgames-config
+data:
+  POSTGRES_DB: boardgames_db
+  POSTGRES_HOST: db            # имя Service PostgreSQL (как в Compose)
+  POSTGRES_PORT: "5432"
+  MINIO_ENDPOINT: http://minio:9000
+  MINIO_BUCKET: covers
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_QUEUE: cover_jobs
+---
+# Учебный Secret. Значения в Secret только кодируются base64, это не шифрование.
+# В реальном кластере создавайте его командой, а не храните в Git:
+#   kubectl -n boardgames create secret generic boardgames-secret \
+#     --from-literal=POSTGRES_USER=... --from-literal=POSTGRES_PASSWORD=... \
+#     --from-literal=MINIO_ROOT_USER=... --from-literal=MINIO_ROOT_PASSWORD=...
+apiVersion: v1
+kind: Secret
+metadata:
+  name: boardgames-secret
+type: Opaque
+stringData:
+  POSTGRES_USER: boardgames_user
+  POSTGRES_PASSWORD: change-me-pg
+  MINIO_ROOT_USER: minioadmin
+  MINIO_ROOT_PASSWORD: change-me-minio
